@@ -1,1 +1,25 @@
 # localguide
+
+Local Guide finds nearby historical places and restaurants within two miles, with optional spoken narration. It includes a browser app and an Android WebView wrapper with native text-to-speech.
+
+## Run locally
+
+Run `python3 -m http.server 8765 --bind 127.0.0.1` from the repository root and open [Local Guide](http://127.0.0.1:8765/). Grant location permission for live discovery. Keep the app open during a walk.
+
+## Build an Android test APK
+
+Install JDK 17, Android SDK Platform 35, Build Tools 35.0.0 and zip. Set JAVA_HOME and ANDROID_HOME, then run the following in Bash.
+
+```bash
+export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
+./android/build.sh
+```
+
+The script creates LocalGuide.apk for Android 8.0 or newer. It generates a local test key under .local with a public test password. Keep the same key to install updates over a previous test build. Use a separate secure signing process for production.
+
+## Data and privacy
+
+Live GPS sends approximate coordinates to Wikipedia for nearby articles. Map views and restaurant searches use OpenStreetMap tiles and Overpass. Live services require internet access and may be rate limited. The bundled restaurant snapshot covers the Beachwood, Ohio area.
+
+Map and restaurant data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Article excerpts are credited in the app to Wikipedia contributors under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Leaflet is distributed under [its own license](LICENSE-leaflet).

@@ -1,0 +1,9 @@
+.local/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
+.env*
+LocalGuide-QR.png
+.DS_Store
