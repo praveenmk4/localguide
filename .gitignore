@@ -7,3 +7,6 @@
 .env*
 LocalGuide-QR.png
 .DS_Store
+
+*.bundle
+*QR*.png

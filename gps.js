@@ -1,5 +1,6 @@
 const gps=$('#gps'), statusLine=$('#status'), preview=$('#preview')
 const mile=1609.344, radius=2*mile
+let outings=[],outReq,outStatus="",lastFix=0,resumeGPS=false
 let watch=null, position, dot, accuracyRing, active, lastSearch, request, extra=[], lookupMessage='', session=0
 const local=markers.map((marker,i)=>({marker,i,name:stops[i][0]}))
 function centerGPS(){
@@ -16,6 +17,8 @@ function clearExtra(){
  lookupMessage=''
 }
 function stopGPS(message='GPS off · Automatic previews within 2 miles'){
+ resumeGPS=false
+ clearOutings()
  narration.stop()
  pinned=null
  session++
@@ -47,24 +50,31 @@ function showArticle(place){
  article.innerHTML='<small>Nearby · Wikipedia</small><h2></h2><p></p><footer><a>Apple Maps ↗</a><a>Google Maps ↗</a></footer><a>Wikipedia contributors ↗</a> · <a>CC BY-SA ↗</a>'
  article.querySelector('h2').textContent=name
  article.querySelector('p').textContent=story
- const links=['https://maps.apple.com/?ll='+lat+','+lng+'&q='+encodeURIComponent(name),'https://www.google.com/maps/search/?api=1&query='+lat+','+lng,url,'https://creativecommons.org/licenses/by-sa/4.0/']
+ if(place.kind){
+  for(const root of [preview,article])root.querySelector('small').textContent=place.kind+' · OpenStreetMap'
+  preview.querySelector('strong').textContent='Details & directions →'
+  article.querySelectorAll('a')[2].textContent='OpenStreetMap contributors'
+  article.querySelectorAll('a')[3].textContent='ODbL'
+ }
+ const links=['https://maps.apple.com/?ll='+lat+','+lng+'&q='+encodeURIComponent(name),'https://www.google.com/maps/search/?api=1&query='+lat+','+lng,url,place.kind?'https://www.openstreetmap.org/copyright':'https://creativecommons.org/licenses/by-sa/4.0/']
  article.querySelectorAll('a').forEach((a,i)=>{a.href=links[i];a.target='_blank';a.rel='noopener'})
 }
 function update(){
 
  if(!position||dialog.open)return
  const distance=p=>position.distanceTo(p.marker.getLatLng())
- const places=local.concat(extra).sort((a,b)=>distance(a)-distance(b))
- suggestions(places.filter(p=>distance(p)<=radius),p=>p.name,distance,pickPlace)
+ const stories=local.concat(extra)
+ const places=stories.concat(outings.filter(o=>!stories.some(p=>duplicate(p,o.name,o.marker.getLatLng())))).sort((a,b)=>distance(a)-distance(b))
+ suggestions(places.filter(p=>distance(p)<=radius),p=>p.name+(p.kind?' · '+p.kind:''),distance,pickPlace)
  markers.forEach(m=>{if(position.distanceTo(m.getLatLng())>radius)m.remove();else if(!map.hasLayer(m))m.addTo(map)})
  let next=places[0]
  // Keep the current story through small changes in GPS accuracy.
  if(places.includes(active)&&distance(active)<=radius&&distance(active)<distance(next)+30)next=active
  if(pinned)next=places.find(p=>p.name===pinned.place.name&&distance(p)<=radius)||next
  const meters=Math.round(distance(next))
- extra.forEach(p=>{if(distance(p)>radius)p.marker.remove();else if(!map.hasLayer(p.marker))p.marker.addTo(map)})
+ extra.concat(outings).forEach(p=>{if(!places.includes(p)||distance(p)>radius)p.marker.remove();else if(!map.hasLayer(p.marker))p.marker.addTo(map)})
  if(distance(next)>radius)next=null
- statusLine.textContent=(next?'Live · '+next.name+' · '+(meters/mile).toFixed(2)+' mi away':'Live · No known stops within 2 miles')+lookupMessage
+ statusLine.textContent=(next?'Live · '+next.name+' · '+(meters/mile).toFixed(2)+' mi away':'Live · No known stops within 2 miles')+lookupMessage+outStatus
  if(!next)showRestaurants(position,"your location")
  if(active!==next){
   active=next
@@ -83,6 +93,7 @@ async function discover(){
  request?.abort()
  const controller=request=new AbortController()
  const origin=lastSearch=position
+ discoverOutings(origin)
  lookupMessage=' · Looking up history…'
  update()
  const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:position.lat.toFixed(3)+'|'+position.lng.toFixed(3),ggsradius:3550,ggslimit:15,prop:'coordinates|extracts',exintro:1,explaintext:1,exlimit:15})
@@ -95,7 +106,7 @@ async function discover(){
   lastSearch=origin
   for(const page of Object.values(data.query?.pages||{})){
    const point=page.coordinates?.[0],story=page.extract?.trim()
-   if(!point||!story||!(/building|museum|church|temple|synagogue|house|school|tower|historic|library|station|theat[er]|hotel|monument|memorial|landmark|fortress|battlefield|cemetery|archaeological|hall|castle|mosque|cathedral|stadium|factory|mall/i.test(story.slice(0,450))))continue
+   if(!point||!story||school(page.title,story)||!(/building|museum|church|temple|synagogue|house|park|garden|beach|zoo|aquarium|gallery|trail|arena|attraction|tower|historic|library|station|theat[er]|hotel|monument|memorial|landmark|fortress|battlefield|cemetery|archaeological|hall|castle|mosque|cathedral|stadium|factory|mall/i.test(story.slice(0,450))))continue
    const ll=L.latLng(point.lat,point.lon)
    
    if(local.some(p=>p.name===page.title||ll.distanceTo(p.marker.getLatLng())<35))continue
@@ -111,8 +122,10 @@ async function discover(){
  update()
 }
 
-gps.onclick=()=>{
- if(watch!==null)return stopGPS()
+gps.onclick=()=>watch!==null?stopGPS():startGPS()
+function startGPS(){
+ if(watch!==null)navigator.geolocation.clearWatch(watch)
+ lastFix=Date.now()
  if(!navigator.geolocation||!isSecureContext)return stopGPS('Location unavailable. Open in a browser with location support over HTTPS or localhost.')
  const id=++session
  gps.textContent='Stop GPS'
@@ -122,6 +135,7 @@ gps.onclick=()=>{
   watch=navigator.geolocation.watchPosition(({coords})=>{
    if(id!==session)return
    if(coords.accuracy>500){statusLine.textContent='Waiting for a more accurate location…';return}
+   lastFix=Date.now()
    const fix=L.latLng(coords.latitude,coords.longitude)
    if(pinned&&pinned.from.distanceTo(fix)>200)pinned=null
    position=fix
@@ -131,8 +145,8 @@ gps.onclick=()=>{
    }
    dot.setLatLng(position)
    accuracyRing.setLatLng(position).setRadius(coords.accuracy)
+   if(dialog.open)centerGPS()
    update()
-
    discover()
   },error=>{
    if(id!==session)return
@@ -144,12 +158,13 @@ gps.onclick=()=>{
     stopGPS(reason+' Open http://127.0.0.1:8765/ in Chrome on this Mac. Allow Location for this site and Google Chrome in macOS Location Services, then retry.')
    }
    else statusLine.textContent='Location unavailable · Retrying…'
-  },{enableHighAccuracy:true,maximumAge:5000,timeout:20000})
+  },{enableHighAccuracy:true,maximumAge:0,timeout:20000})
  }catch{stopGPS('Location unavailable in this browser.')}
 }
 dialog.onclose=()=>{if(position)update();else if(watch===null&&preview.querySelector('small').textContent.includes('Wikipedia'))select(0)}
 map.on('resize',()=>position?centerGPS():fit())
-window.addEventListener('pagehide',()=>{if(watch!==null)stopGPS()})
+window.addEventListener('pagehide',suspendGuide)
+window.addEventListener('pageshow',resumeGuide)
 
 function suggestions(rows,name,dist,pick){
  const list=$('#nearby')
@@ -224,10 +239,43 @@ async function showRestaurants(origin,name,force=false){
  }finally{clearTimeout(timer)}
 }
 select(0)
-navigator.permissions?.query({name:'geolocation'}).then(p=>{
+if(window.GuideVoice?.locationAllowed?.())gps.click()
+else navigator.permissions?.query({name:'geolocation'}).then(p=>{
  if(p.state==='granted'&&watch===null&&session===0)gps.click()
 }).catch(()=>{})
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&position)discover()})
+document.addEventListener('visibilitychange',()=>document.hidden?suspendGuide():resumeGuide())
+function suspendGuide(){
+ if(watch===null)return
+ resumeGPS=true
+ session++
+ navigator.geolocation.clearWatch(watch)
+ watch=null
+ position=null
+ dot?.remove()
+ accuracyRing?.remove()
+ dot=accuracyRing=null
+ clearExtra()
+ clearOutings()
+ search?.controller.abort()
+ search=null
+ dining.clearLayers()
+ $('#nearby').replaceChildren()
+ preview.hidden=true
+ for(const section of document.querySelectorAll('.eats'))section.replaceChildren()
+ narration.stop()
+ active=null
+ pinned=null
+}
+function resumeGuide(){
+ if(!resumeGPS||document.hidden)return
+ resumeGPS=false
+ startGPS()
+}
+window.guidePause=suspendGuide
+window.guideResume=resumeGuide
+setInterval(()=>{
+ if(!document.hidden&&watch!==null&&Date.now()-lastFix>45000)startGPS()
+},15000)
 setInterval(()=>{
  if(document.hidden||dialog.open)return
  if(position){lastSearch=null;discover()}
@@ -236,5 +284,62 @@ setInterval(()=>{
 
 window.guideStop=()=>{
  narration.stop()
+ resumeGPS=false
  if(watch!==null)stopGPS()
+}
+
+function school(name,intro=''){
+ return /\b(schools?|academy|college|university|kindergarten|preschool|schoolhouse)\b/i.test(name)||
+ /\bis (?:an? |the )?[^.]{0,85}\b(school|academy|college|university)\b/i.test(intro.split('. ')[0])
+}
+function duplicate(p,name,ll){
+ return p.name.toLowerCase()===name.toLowerCase()&&ll.distanceTo(p.marker.getLatLng())<500
+}
+function clearOutings(){
+ outReq?.abort()
+ outReq=null
+ outings.forEach(p=>p.marker.remove())
+ outings=[]
+ outStatus=''
+}
+async function discoverOutings(origin){
+ outReq?.abort()
+ const ctl=outReq=new AbortController()
+ const around='(around:3550,'+origin.lat.toFixed(3)+','+origin.lng.toFixed(3)+')'
+ const groups={
+  tourism:'attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park',
+  leisure:'park|garden|nature_reserve|bowling_alley|water_park|amusement_arcade',
+  amenity:'cinema|theatre|arts_centre|cafe|ice_cream|marketplace|music_venue',
+  shop:'mall',historic:'castle|monument|memorial|ruins|archaeological_site'
+ }
+ const query='[out:json][timeout:20];('+Object.entries(groups).map(([key,values])=>
+  'nwr["name"]["'+key+'"~"^('+values+')$"]'+around+';').join('')+');out center;'
+ const timeout=setTimeout(()=>ctl.abort(),28000)
+ try{
+  const res=await fetch('https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query}),{signal:ctl.signal})
+  const data=await res.json()
+  if(ctl!==outReq)return
+  if(!res.ok||data.remark||!Array.isArray(data.elements))throw Error()
+  const found=[]
+  for(const el of data.elements){
+   const t=el.tags,pt=el.center||el
+   if(!t?.name||school(t.name)||['private','no'].includes(t.access)||!Number.isFinite(pt.lat)||!Number.isFinite(pt.lon))continue
+   const ll=L.latLng(pt.lat,pt.lon)
+   if(found.some(p=>duplicate(p,t.name,ll)))continue
+   const key=Object.keys(groups).find(k=>groups[k].split('|').includes(t[k]))
+   if(!key)continue
+   const kind=t[key].replaceAll('_',' ')
+   const address=[t['addr:housenumber'],t['addr:street'],t['addr:city']].filter(Boolean).join(' ')
+   const marker=L.circleMarker(ll,{radius:7,color:'white',fillColor:'#137469',fillOpacity:1})
+   const place={name:t.name,marker,kind,story:t.description||'Nearby '+kind+(address?' at '+address:'')+'.',url:'https://www.openstreetmap.org/'+el.type+'/'+el.id}
+   marker.on('click',()=>pickPlace(place))
+   found.push(place)
+  }
+  clearOutings()
+  outings=found
+ }catch{
+  if(ctl!==outReq)return
+  outStatus=' · Attraction search unavailable'
+ }finally{clearTimeout(timeout)}
+ update()
 }

@@ -23,3 +23,7 @@ The script creates LocalGuide.apk for Android 8.0 or newer. It generates a local
 Live GPS sends approximate coordinates to Wikipedia for nearby articles. Map views and restaurant searches use OpenStreetMap tiles and Overpass. Live services require internet access and may be rate limited. The bundled restaurant snapshot covers the Beachwood, Ohio area.
 
 Map and restaurant data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Article excerpts are credited in the app to Wikipedia contributors under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Leaflet is distributed under [its own license](LICENSE-leaflet).
+
+## Releases
+
+See [the changelog](CHANGELOG.md) and [release workflow](AGENTS.md). The bundled Android build requires an APK update for any shipped change. Use the same signing key for upgrades. Set GUIDE_KEY to its absolute path or configure guide.signingKey in local Git settings.

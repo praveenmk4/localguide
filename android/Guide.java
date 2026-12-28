@@ -43,6 +43,7 @@ public class Guide extends Activity {
         if(speech.speak(words,TextToSpeech.QUEUE_FLUSH,null,""+id)==TextToSpeech.ERROR) result(""+id,false);
     }
     public class Voice {
+        @JavascriptInterface public boolean locationAllowed(){return allowed();}
         @JavascriptInterface public void speak(String words,int id){
             runOnUiThread(()->{if(web!=null)read(words,id);});
         }
@@ -105,10 +106,10 @@ public class Guide extends Activity {
         });
         web.loadUrl(ORIGIN+"/index.html");
     }
-    @Override protected void onResume(){super.onResume();paused=false;web.onResume();}
+    @Override protected void onResume(){super.onResume();paused=false;web.onResume();web.evaluateJavascript("window.guideResume?.()",null);}
     @Override protected void onStop(){
         paused=true;pending=null;speech.stop();
-        web.evaluateJavascript("window.guideStop?.()",null);
+        web.evaluateJavascript("window.guidePause?.()",null);
         web.onPause();super.onStop();
     }
     @Override protected void onDestroy(){

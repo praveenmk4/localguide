@@ -14,7 +14,8 @@ javac -source 8 -target 8 -bootclasspath "$sdk:$tools/core-lambda-stubs.jar" -d 
 "$tools/d8" --min-api 26 --lib "$sdk" --output "$dir" "$dir"/classes/app/beachwood/localguide/*.class
 (cd "$dir" && zip -q app.apk classes.dex)
 "$tools/zipalign" -f 4 "$dir/app.apk" "$dir/aligned.apk"
-key="${GUIDE_KEY:-../.local/local-guide-test.p12}"
+configured_key=$(git config --local --get guide.signingKey 2>/dev/null || true)
+key="${GUIDE_KEY:-${configured_key:-../.local/local-guide-test.p12}}"
 mkdir -p "$(dirname "$key")"
 if [ ! -f "$key" ]; then
  (umask 077; keytool -genkeypair -keystore "$key" -storepass android -alias guide -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Local Guide Test")
