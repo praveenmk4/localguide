@@ -3,6 +3,48 @@ const mile=1609.344, radius=2*mile
 let outings=[],outReq,outStatus="",lastFix=0,resumeGPS=false
 let watch=null, position, dot, accuracyRing, active, lastSearch, request, extra=[], lookupMessage='', session=0
 const local=markers.map((marker,i)=>({marker,i,name:stops[i][0]}))
+const attraction=$('#attraction')
+let nearbyRows=[]
+function filterAttractions(){
+ const query=attraction.value.trim().toLowerCase()
+ const live=!!position
+ const rows=live?nearbyRows:local
+ const matches=rows.filter(p=>{
+  const kind=p.i!=null?stops[p.i][2]:p.kind||p.story.slice(0,220)
+  return (p.name+' '+kind).toLowerCase().replaceAll('_',' ').includes(query)
+ })
+ $('#matches').textContent=(query?matches.length+' matches · ':'')+(live?'Within 2 miles':'Beachwood samples · Use GPS for nearby places')
+ if(live)suggestions(matches,p=>p.name+(p.kind?' · '+p.kind:''),p=>position.distanceTo(p.marker.getLatLng()),pickPlace)
+ else local.forEach(p=>$('nav').children[p.i].hidden=!matches.includes(p))
+}
+attraction.oninput=filterAttractions
+
+// Requests cover 3550 m. Reuse within 200 m leaves room for coordinate rounding.
+const cache=[], cooldown=new Map()
+async function nearbyData(kind,origin,url,signal){
+ const now=Date.now(), provider=kind==='wiki'?'wiki':'osm'
+ const hit=cache.find(e=>e.kind===kind&&now-e.time<1800000&&origin.distanceTo(e.origin)<=200)
+ if(hit&&now-hit.time<900000)return {data:hit.data,cached:true}
+ try{
+  if(now<cooldown.get(provider))throw Error('Cooling down')
+  const r=await fetch(url,{signal})
+  if(r.status===429||r.status===503){
+   const retry=r.headers?.get('Retry-After')
+   const delay=Number(retry)*1000||Date.parse(retry)-Date.now()||60000
+   cooldown.set(provider,Date.now()+Math.max(1000,delay))
+  }
+  if(!r.ok)throw Error('Service unavailable')
+  const data=await r.json()
+  if(data.error||data.remark||(kind==='wiki'?!data.query&&!('batchcomplete' in data):!Array.isArray(data.elements)))throw Error('Incomplete response')
+  if(signal.aborted)throw Error('Cancelled')
+  cache.unshift({kind,origin:L.latLng(+origin.lat.toFixed(3),+origin.lng.toFixed(3)),time:Date.now(),data})
+  if(cache.length>24)cache.pop()
+  return {data}
+ }catch(error){
+  if(hit)return {data:hit.data,cached:true,stale:true}
+  throw error
+ }
+}
 function centerGPS(){
  if(!position)return
  const offset=preview.hidden?0:Math.min(map.getSize().y*.25,preview.offsetHeight/2+15)
@@ -35,6 +77,9 @@ function stopGPS(message='GPS off · Automatic previews within 2 miles'){
  $('#nearby').replaceChildren()
  markers.forEach(m=>m.addTo(map))
  $('nav').hidden=false
+ nearbyRows=[]
+ cache.length=0
+ filterAttractions()
  select(0)
  statusLine.textContent=message
 }
@@ -65,7 +110,8 @@ function update(){
  const distance=p=>position.distanceTo(p.marker.getLatLng())
  const stories=local.concat(extra)
  const places=stories.concat(outings.filter(o=>!stories.some(p=>duplicate(p,o.name,o.marker.getLatLng())))).sort((a,b)=>distance(a)-distance(b))
- suggestions(places.filter(p=>distance(p)<=radius),p=>p.name+(p.kind?' · '+p.kind:''),distance,pickPlace)
+ nearbyRows=places.filter(p=>distance(p)<=radius)
+ filterAttractions()
  markers.forEach(m=>{if(position.distanceTo(m.getLatLng())>radius)m.remove();else if(!map.hasLayer(m))m.addTo(map)})
  let next=places[0]
  // Keep the current story through small changes in GPS accuracy.
@@ -98,11 +144,11 @@ async function discover(){
  update()
  const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:position.lat.toFixed(3)+'|'+position.lng.toFixed(3),ggsradius:3550,ggslimit:15,prop:'coordinates|extracts',exintro:1,explaintext:1,exlimit:15})
  try{
-  const response=await fetch('https://en.wikipedia.org/w/api.php?'+params,{signal:controller.signal})
-  const data=await response.json()
+  const {data,stale}=await nearbyData('wiki',origin,'https://en.wikipedia.org/w/api.php?'+params,controller.signal)
   if(request!==controller)return
-  if(!response.ok||data.error)throw Error()
+
   clearExtra()
+  if(stale)lookupMessage=" · Saved history"
   lastSearch=origin
   for(const page of Object.values(data.query?.pages||{})){
    const point=page.coordinates?.[0],story=page.extract?.trim()
@@ -225,20 +271,20 @@ async function showRestaurants(origin,name,force=false){
  const query='[out:json][timeout:25];nwr["amenity"="restaurant"]["name"](around:3550,'+origin.lat.toFixed(3)+','+origin.lng.toFixed(3)+');out center;'
  const timer=setTimeout(()=>controller.abort(),35000)
  try{
-  const response=await fetch('https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query}),{signal:controller.signal})
-  const data=await response.json()
+  const {data,cached,stale}=await nearbyData("food",origin,'https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query}),controller.signal)
   if(search.controller!==controller)return
-  if(!response.ok||data.remark)throw Error()
+
   const rows=data.elements.map(e=>{
    const pt=e.center||e,t=e.tags
    return [t.name,pt.lat,pt.lon,t.cuisine?.replaceAll('_',' '),[t['addr:housenumber'],t['addr:street'],t['addr:city']].filter(Boolean).join(' '),e.type+'/'+e.id]
   }).filter(r=>Number.isFinite(r[1])&&Number.isFinite(r[2]))
-  renderRestaurants(rows,'OpenStreetMap')
+  renderRestaurants(rows,stale?'Saved results · refresh unavailable':cached?'Cached OpenStreetMap':'OpenStreetMap')
  }catch{
   if(search.controller===controller)renderRestaurants(restaurants,'Live search unavailable · Saved Beachwood listings only')
  }finally{clearTimeout(timer)}
 }
 select(0)
+filterAttractions()
 if(window.GuideVoice?.locationAllowed?.())gps.click()
 else navigator.permissions?.query({name:'geolocation'}).then(p=>{
  if(p.state==='granted'&&watch===null&&session===0)gps.click()
@@ -316,10 +362,9 @@ async function discoverOutings(origin){
   'nwr["name"]["'+key+'"~"^('+values+')$"]'+around+';').join('')+');out center;'
  const timeout=setTimeout(()=>ctl.abort(),28000)
  try{
-  const res=await fetch('https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query}),{signal:ctl.signal})
-  const data=await res.json()
+  const {data,cached,stale}=await nearbyData("places",origin,'https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query}),ctl.signal)
   if(ctl!==outReq)return
-  if(!res.ok||data.remark||!Array.isArray(data.elements))throw Error()
+
   const found=[]
   for(const el of data.elements){
    const t=el.tags,pt=el.center||el
@@ -337,6 +382,7 @@ async function discoverOutings(origin){
   }
   clearOutings()
   outings=found
+  if(cached)outStatus=stale?" · Saved attractions · refresh unavailable":" · Cached attractions"
  }catch{
   if(ctl!==outReq)return
   outStatus=' · Attraction search unavailable'
