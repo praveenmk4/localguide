@@ -29,3 +29,11 @@ Map and restaurant data © [OpenStreetMap contributors](https://www.openstreetma
 See [the changelog](CHANGELOG.md) and [release workflow](AGENTS.md). The bundled Android build requires an APK update for any shipped change. Use the same signing key for upgrades. Set GUIDE_KEY to its absolute path or configure guide.signingKey in local Git settings.
 
 The cloud directory is work in progress. It requires a production Pages hostname, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Only deploy the output of cloud/prepare.sh after configuration and integration testing. Never publish the repository root.
+
+## Cloudflare Pages continuous deployment
+
+Connect praveenmk4/localguide using Cloudflare Pages Git integration. Set production to main, enable automatic production deployments, and disable preview builds. Use the repository root, no framework preset, build command `bash cloud/prepare.sh`, and output directory `dist`. No npm dependencies are required.
+
+Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in production settings and redeploy. Before these are set, the guide returns HTTP 503 and keeps the app private. Compare /revision.txt with the full main commit ID to verify each deployment. Verify the sign-in flow before announcing a release.
+
+Git builds exclude local APKs. A public APK requires a separate signed release process. The original bundled APK does not auto-update.

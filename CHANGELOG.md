@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a portable Cloudflare Pages build with an explicit file list and a deployed commit check. Git integration requires one-time account setup.
+
 - Prepared a cloud-hosted Android wrapper and a Cloudflare Pages sign-in flow using Supabase MFA. Pending configuration, integration testing and deployment.
 
 ## 1.2.0 — 2026-12-28

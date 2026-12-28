@@ -20,8 +20,8 @@ async function route(request,env){
   }
   return new Response(request.method==='HEAD'?null:r.body,{status:r.status,headers:h})
  }
- if(['/LocalGuide.apk','/login.js'].includes(pathname))return asset(pathname)
- if(!env.SUPABASE_URL||!env.SUPABASE_PUBLISHABLE_KEY)return json({error:'Sign-in is not configured.'},503)
+ if(['/LocalGuide.apk','/login.js','/revision.txt'].includes(pathname))return asset(pathname)
+ if(!env.SUPABASE_URL||!env.SUPABASE_PUBLISHABLE_KEY)return new Response('Local Guide is awaiting sign-in configuration. Please check back soon.',{status:503,headers:{'Cache-Control':'no-store'}})
  const token=request.headers.get('Cookie')?.split(/; */).find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)
  async function auth(path,body,bearer){
   const headers={apikey:env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'}
