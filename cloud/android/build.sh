@@ -7,7 +7,7 @@ tools="${BUILD_TOOLS:?Set BUILD_TOOLS to Android build-tools 35}"
 sdk="${ANDROID_JAR:?Set ANDROID_JAR to platform 35 android.jar}"
 dir=$(mktemp -d)
 mkdir "$dir/classes"
-[[ "${GUIDE_HOST:-}" =~ ^[a-z0-9-]+[.]pages[.]dev$ ]] || { echo "Set GUIDE_HOST to the production Pages hostname"; exit 1; }
+[[ "${GUIDE_HOST:-}" =~ ^[a-z0-9-]+([.]pages[.]dev|[.][a-z0-9-]+[.]workers[.]dev)$ ]] || { echo "Set GUIDE_HOST to the production Cloudflare hostname"; exit 1; }
 printf 'package app.beachwood.localguide; final class CloudOrigin { static final String URL="https://%s"; }' "$GUIDE_HOST" > "$dir/CloudOrigin.java"
 "$tools/aapt2" compile --dir res -o "$dir/resources.zip"
 "$tools/aapt2" link -I "$sdk" --manifest AndroidManifest.xml -o "$dir/app.apk" "$dir/resources.zip"

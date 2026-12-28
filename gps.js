@@ -155,7 +155,7 @@ function startGPS(){
     if(window.GuideVoice)return stopGPS('Allow precise location in Android Settings → Apps → Local Guide → Permissions → Location, then retry.')
     const policy=document.permissionsPolicy||document.featurePolicy
     const reason=policy?.allowsFeature('geolocation')===false?'This browser view blocks geolocation.': 'Location blocked. '+error.message
-    stopGPS(reason+' Open http://127.0.0.1:8765/ in Chrome on this Mac. Allow Location for this site and Google Chrome in macOS Location Services, then retry.')
+    stopGPS(reason+' Allow location for this site in your browser and device settings, then retry.')
    }
    else statusLine.textContent='Location unavailable · Retrying…'
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000})

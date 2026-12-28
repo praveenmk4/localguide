@@ -11,3 +11,4 @@ LocalGuide-QR.png
 *.bundle
 *QR*.png
 /dist/
+.wrangler/

@@ -30,10 +30,8 @@ See [the changelog](CHANGELOG.md) and [release workflow](AGENTS.md). The bundled
 
 The cloud directory is work in progress. It requires a production Pages hostname, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Only deploy the output of cloud/prepare.sh after configuration and integration testing. Never publish the repository root.
 
-## Cloudflare Pages continuous deployment
+## Public beta
 
-Connect praveenmk4/localguide using Cloudflare Pages Git integration. Set production to main, enable automatic production deployments, and disable preview builds. Use the repository root, no framework preset, build command `bash cloud/prepare.sh`, and output directory `dist`. No npm dependencies are required.
+Cloudflare Workers Builds tracks main. Wrangler runs bash cloud/prepare.sh and publishes only the static files in dist. Compare /revision.txt to the main commit after deployment. No authentication service or APK is part of this deployment. The earlier auth prototype is inactive.
 
-Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in production settings and redeploy. Before these are set, the guide returns HTTP 503 and keeps the app private. Compare /revision.txt with the full main commit ID to verify each deployment. Verify the sign-in flow before announcing a release.
-
-Git builds exclude local APKs. A public APK requires a separate signed release process. The original bundled APK does not auto-update.
+See [release readiness and field tests](LAUNCH.md).

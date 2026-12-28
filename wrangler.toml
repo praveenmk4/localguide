@@ -1,3 +1,10 @@
 name = "localguide"
-pages_build_output_dir = "./dist"
 compatibility_date = "2025-06-01"
+workers_dev = true
+preview_urls = false
+
+[build]
+command = "bash cloud/prepare.sh"
+
+[assets]
+directory = "./dist"

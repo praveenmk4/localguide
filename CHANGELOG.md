@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-- Add a portable Cloudflare Pages build with an explicit file list and a deployed commit check. Git integration requires one-time account setup.
+## 1.3.0-beta.1 — 2026-12-28
 
-- Prepared a cloud-hosted Android wrapper and a Cloudflare Pages sign-in flow using Supabase MFA. Pending configuration, integration testing and deployment.
+- Publish a browser beta through Cloudflare Workers static assets on main. No account or installation required.
+- Exclude authentication, APKs and signing materials. Add the release readiness plan and mobile permission help.
 
 ## 1.2.0 — 2026-12-28
 
