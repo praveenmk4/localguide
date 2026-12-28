@@ -28,12 +28,64 @@ aside{overflow:auto}
 .voice button{width:auto;padding:8px 12px;border-radius:9px;background:#e3ebe1;font-weight:600;font-size:14px}
 .voice button[aria-pressed=true]{background:#a64421;color:white}
 .voice span{flex-basis:100%;margin:0}
+
+#feedbackOpen{width:auto;font-weight:600;text-decoration:underline;text-underline-offset:3px;font-size:14px;padding:8px}
+#feedback :is(input,textarea,select){display:block;width:100%;font:16px system-ui;color:inherit;padding:10px;border:1px solid #99afa7;border-radius:8px;margin-top:4px;background:white}
+#feedback label{font-weight:600;margin:12px 0}
+#feedback p{font-size:14px;margin:10px 0}
+#feedback button[type=submit]{background:#184a40;color:white;padding:12px;text-align:center;border-radius:10px;font-weight:600}
+#feedbackClose{float:right;width:auto;padding:4px;font-size:15px}
+#feedback a{display:block;text-align:center;margin-top:14px;font-size:14px}
 </style>
-<main><aside><button id="gps" aria-pressed="false">Use live GPS</button><small>Local guide · Beta 1.3</small><h1>Near me</h1><p>Pick a place or use GPS. Restaurant searches send the selected area to OpenStreetMap Overpass.</p>
+<main><aside><button id="gps" aria-pressed="false">Use live GPS</button><small>Local guide · Beta 1.3.0-beta.2</small><button id="feedbackOpen" aria-haspopup="dialog">Feedback</button><h1>Near me</h1><p>Pick a place or use GPS. Restaurant searches send the selected area to OpenStreetMap Overpass.</p>
 <div class="voice"></div><div id="status" role="status">GPS off · Automatic previews within 2 miles</div>
 <span>Live GPS automatically searches Wikipedia for history within 2 miles using your approximate location. OpenStreetMap receives the area for maps, attractions and restaurants.</span><nav></nav><div id="nearby"></div><div class="eats"></div></aside>
 <section><div id="map"></div><div hidden id="warning">Street map unavailable. Select a stop from the list.</div><button id="preview"></button></section></main>
 <dialog><button id="close" aria-label="Close">×</button><div class="voice"></div><article></article><div class="eats"></div></dialog>
+<dialog id="feedback" aria-labelledby="feedbackTitle">
+<button id="feedbackClose">Close</button>
+<small>Local Guide</small><h2 id="feedbackTitle">Share feedback</h2>
+<p>You'll need a GitHub account to post. <strong>Reports are public.</strong> Leave out personal details and exact locations. We don't add your GPS coordinates.</p>
+<form id="report">
+<label>Feedback type<select id="kind"><option>Bug</option><option>Suggestion</option></select></label>
+<label>Short title<input id="summary" maxlength="90" required pattern=".*\S.*"></label>
+<label><span id="promptText">What happened? What did you expect?</span><textarea id="details" rows="4" maxlength="600" placeholder="Include steps to reproduce and your browser if relevant." required></textarea></label>
+<p id="notice" role="status">Review the draft on GitHub, then select Create to post it.</p>
+<button type="submit">Review on GitHub ↗</button>
+</form>
+<a href="https://github.com/praveenmk4/localguide/issues" target="_blank" rel="noopener noreferrer">View existing reports ↗</a>
+</dialog>
+<script>
+(()=>{
+ const get=id=>document.getElementById(id)
+ const panel=get('feedback'),kind=get('kind'),details=get('details'),notice=get('notice')
+ const tip=notice.textContent
+ get('feedbackOpen').onclick=()=>panel.showModal()
+ get('feedbackClose').onclick=()=>panel.close()
+ kind.onchange=()=>{
+  get('promptText').textContent=kind.selectedIndex?'What would you like to improve?':'What happened? What did you expect?'
+  details.placeholder=kind.selectedIndex?'Describe the idea and how it would help.':'Include steps to reproduce and your browser if relevant.'
+ }
+ get('report').oninput=()=>{notice.textContent=tip;details.setCustomValidity('')}
+ get('report').onsubmit=e=>{
+  e.preventDefault()
+  const url=new URL('https://github.com/praveenmk4/localguide/issues/new')
+  url.searchParams.set('title','['+kind.value+'] '+get('summary').value.trim())
+  url.searchParams.set('body',details.value.trim()+'\n\n---\nLocal Guide · '+document.querySelector('aside small').textContent.split('· ')[1])
+  if(!details.value.trim()||url.href.length>2000){
+   details.setCustomValidity(details.value.trim()?'Shorten the report for GitHub. You can add more there.':'Please describe your feedback.')
+   details.reportValidity()
+   return
+  }
+  const link=document.createElement('a')
+  link.href=url.href
+  link.target='_blank'
+  link.rel='noopener noreferrer'
+  link.click()
+  notice.textContent='Finish posting on GitHub. If no tab opened, allow pop-ups and try again.'
+ }
+})()
+</script>
 <script src="leaflet.js"></script>
 <script>
 const stops=[

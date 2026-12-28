@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.3.0-beta.2 — 2026-12-28
+
+- Add a Feedback dialog for bugs and suggestions. GitHub drafts include the beta version and tester-entered text. Testers review and publish using their own GitHub accounts.
+
 ## 1.3.0-beta.1 — 2026-12-28
 
 - Publish a browser beta through Cloudflare Workers static assets on main. No account or installation required.
