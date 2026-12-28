@@ -27,3 +27,5 @@ Map and restaurant data © [OpenStreetMap contributors](https://www.openstreetma
 ## Releases
 
 See [the changelog](CHANGELOG.md) and [release workflow](AGENTS.md). The bundled Android build requires an APK update for any shipped change. Use the same signing key for upgrades. Set GUIDE_KEY to its absolute path or configure guide.signingKey in local Git settings.
+
+The cloud directory is work in progress. It requires a production Pages hostname, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Only deploy the output of cloud/prepare.sh after configuration and integration testing. Never publish the repository root.

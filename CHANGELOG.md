@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepared a cloud-hosted Android wrapper and a Cloudflare Pages sign-in flow using Supabase MFA. Pending configuration, integration testing and deployment.
+
 ## 1.2.0 — 2026-12-28
 
 - Resume live location after returning to the app and request fresh coordinates when updates stall.
