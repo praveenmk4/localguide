@@ -4,20 +4,100 @@ let outings=[],outReq,outStatus="",lastFix=0,resumeGPS=false
 let watch=null, position, dot, accuracyRing, active, lastSearch, request, extra=[], lookupMessage='', session=0
 const local=markers.map((marker,i)=>({marker,i,name:stops[i][0]}))
 const attraction=$('#attraction')
-let nearbyRows=[]
+let nearbyRows=[],follow=true,lastCenter=null,firstFix=true,selectedResult=null,lookup,foodRows=[]
+const remote=$('#remoteResults')
+const normalize=s=>s.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+function focusPoint(ll){
+ follow=false
+ centerAt(ll,Math.max(15,map.getZoom()))
+}
+function centerAt(ll,z){
+ const offset=preview.hidden?0:Math.min(map.getSize().y*.20,preview.offsetHeight/2+10)
+ map.setView(map.unproject(map.project(ll,z).add([0,offset]),z),z,{animate:false})
+}
+map.on('dragstart zoomstart',()=>{follow=false})
+function resetSelection(){
+ if(selectedResult){selectedResult.marker.remove();selectedResult=null;active=undefined}
+}
+$('#recenter').onclick=()=>{
+ resetSelection()
+ map.closePopup()
+ attraction.value=''
+ attraction.oninput()
+ pinned=null
+ if(position){follow=true;lastCenter=null;update()}
+ else{select(0,true);fit()}
+}
+
 function filterAttractions(){
- const query=attraction.value.trim().toLowerCase()
+ const query=normalize(attraction.value)
  const live=!!position
  const rows=live?nearbyRows:local
  const matches=rows.filter(p=>{
   const kind=p.i!=null?stops[p.i][2]:p.kind||p.story.slice(0,220)
-  return (p.name+' '+kind).toLowerCase().replaceAll('_',' ').includes(query)
+  return query.split(' ').every(word=>normalize(p.name+' '+kind).includes(word))
  })
  $('#matches').textContent=(query?matches.length+' matches · ':'')+(live?'Within 2 miles':'Beachwood samples · Use GPS for nearby places')
  if(live)suggestions(matches,p=>p.name+(p.kind?' · '+p.kind:''),p=>position.distanceTo(p.marker.getLatLng()),pickPlace)
  else local.forEach(p=>$('nav').children[p.i].hidden=!matches.includes(p))
 }
-attraction.oninput=filterAttractions
+let debounce
+attraction.oninput=()=>{
+ lookup?.abort()
+ remote.replaceChildren()
+ clearTimeout(debounce)
+ debounce=setTimeout(filterAttractions,120)
+}
+$('#placeForm').onsubmit=async e=>{
+ e.preventDefault()
+ const q=attraction.value.trim()
+ if(!q)return
+ attraction.blur()
+ lookup?.abort()
+ const ctl=lookup=new AbortController()
+ const matches=foodRows.filter(r=>normalize(r[0]).includes(normalize(q))).slice(0,6)
+ remote.replaceChildren()
+ function add(title,choose){
+  const b=document.createElement('button')
+  b.textContent=title
+  b.onclick=choose
+  remote.append(b)
+ }
+ for(const r of matches)add(r[0]+' · Restaurant',()=>{
+  const ll=L.latLng(r[1],r[2])
+  focusPoint(ll)
+  const label=document.createElement('b')
+  label.textContent=r[0]
+  L.popup().setLatLng(ll).setContent(label).openOn(map)
+ })
+ const msg=document.createElement('span')
+ msg.textContent='Searching Wikipedia…'
+ remote.append(msg)
+ remote.scrollIntoView({block:'nearest'})
+ const timeout=setTimeout(()=>ctl.abort(),9000)
+ try{
+  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:q,gsrlimit:20,format:'json',prop:'coordinates|description',colimit:20,origin:'*'})
+  const r=await fetch('https://en.wikipedia.org/w/api.php?'+params,{signal:ctl.signal})
+  const data=await r.json()
+  if(!r.ok||data.error)throw Error()
+  if(ctl!==lookup||ctl.signal.aborted)return
+  const pages=Object.values(data.query?.pages||{}).filter(p=>p.coordinates?.length).sort((a,b)=>a.index-b.index).slice(0,8)
+  msg.textContent=pages.length?'Wikipedia · all distances':'No mapped Wikipedia result. Try adding the city.'
+  for(const page of pages)add(page.title,()=>{
+   resetSelection()
+   const pt=page.coordinates[0],ll=L.latLng(pt.lat,pt.lon)
+   const marker=L.circleMarker(ll,{radius:10,color:'white',fillColor:'#184a40',fillOpacity:1}).addTo(map)
+   selectedResult={name:page.title,marker,story:page.description||'Open Wikipedia for more information.',url:'https://en.wikipedia.org/?curid='+page.pageid}
+   marker.on('click',()=>dialog.showModal())
+   showArticle(selectedResult)
+   focusPoint(ll)
+   narration.follow(selectedResult)
+   remote.replaceChildren()
+  })
+ }catch{msg.textContent='Online search unavailable. Nearby matches are shown below.'}
+ finally{clearTimeout(timeout)}
+}
+
 
 // Requests cover 3550 m. Reuse within 200 m leaves room for coordinate rounding.
 const cache=[], cooldown=new Map()
@@ -55,9 +135,12 @@ async function nearbyData(kind,origin,url,signal){
  }
 }
 function centerGPS(){
- if(!position)return
- const offset=preview.hidden?0:Math.min(map.getSize().y*.25,preview.offsetHeight/2+15)
- map.setView(map.unproject(map.project(position,13).add([0,offset]),13),13,{animate:false})
+ if(!position||(!firstFix&&!follow)||selectedResult)return
+ if(lastCenter&&position.distanceTo(lastCenter)<15)return
+ centerAt(position,firstFix?13:map.getZoom())
+ lastCenter=position
+ firstFix=false
+ follow=true
 }
 function clearExtra(){
  request?.abort()
@@ -68,6 +151,9 @@ function clearExtra(){
  lookupMessage=''
 }
 function stopGPS(message='GPS off · Automatic previews within 2 miles'){
+ resetSelection()
+ firstFix=true
+ lastCenter=null
  resumeGPS=false
  clearOutings()
  narration.stop()
@@ -127,9 +213,11 @@ function update(){
  if(places.includes(active)&&distance(active)<=radius&&distance(active)<distance(next)+30)next=active
  if(pinned)next=places.find(p=>p.name===pinned.place.name&&distance(p)<=radius)||next
  const meters=Math.round(distance(next))
- extra.concat(outings).forEach(p=>{if(!places.includes(p)||distance(p)>radius)p.marker.remove();else if(!map.hasLayer(p.marker))p.marker.addTo(map)})
+ const visiblePlaces=new Set(places)
+ extra.concat(outings).forEach(p=>{if(!visiblePlaces.has(p)||distance(p)>radius)p.marker.remove();else if(!map.hasLayer(p.marker))p.marker.addTo(map)})
  if(distance(next)>radius)next=null
  statusLine.textContent=(next?'Live · '+next.name+' · '+(meters/mile).toFixed(2)+' mi away':'Live · No known stops within 2 miles')+lookupMessage+outStatus
+ if(selectedResult)return
  if(!next)showRestaurants(position,"your location")
  if(active!==next){
   active=next
@@ -150,7 +238,6 @@ async function discover(){
  const origin=lastSearch=position
  discoverOutings(origin)
  lookupMessage=' · Looking up history…'
- update()
  const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:position.lat.toFixed(3)+'|'+position.lng.toFixed(3),ggsradius:3550,ggslimit:15,prop:'coordinates|extracts',exintro:1,explaintext:1,exlimit:15})
  try{
   const {data,stale}=await nearbyData('wiki',origin,'https://en.wikipedia.org/w/api.php?'+params,controller.signal)
@@ -193,6 +280,8 @@ function startGPS(){
    lastFix=Date.now()
    const fix=L.latLng(coords.latitude,coords.longitude)
    if(pinned&&pinned.from.distanceTo(fix)>200)pinned=null
+   const moved=!position||position.distanceTo(fix)>=8
+   if(!moved)return
    position=fix
    if(!dot){
     accuracyRing=L.circle(position,{weight:1,interactive:false}).addTo(map)
@@ -216,27 +305,42 @@ function startGPS(){
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000})
  }catch{stopGPS('Location unavailable in this browser.')}
 }
-dialog.onclose=()=>{if(position)update();else if(watch===null&&preview.querySelector('small').textContent.includes('Wikipedia'))select(0)}
-map.on('resize',()=>position?centerGPS():fit())
+function moveDining(from,to){
+ const panel=$(from).firstElementChild
+ if(panel)$(to).replaceChildren(panel)
+}
+dialog.addEventListener('close',()=>{moveDining('dialog .eats','aside .eats');if(position)update()})
+new MutationObserver(()=>{if(dialog.open)moveDining('aside .eats','dialog .eats')}).observe(dialog,{attributes:true,attributeFilter:['open']})
+new ResizeObserver(()=>map.invalidateSize({pan:false})).observe($('#map'))
 window.addEventListener('pagehide',suspendGuide)
 window.addEventListener('pageshow',resumeGuide)
 
+let previousRows=[]
 function suggestions(rows,name,dist,pick){
  const list=$('#nearby')
- list.replaceChildren()
  $('nav').hidden=true
- for(const row of rows){
-  const b=document.createElement('button')
-  b.textContent=name(row)+' · '+(dist(row)/mile).toFixed(2)+' mi'
-  b.onclick=()=>pick(row)
-  list.append(b)
+ const labels=rows.map(row=>name(row)+' · '+(dist(row)/mile).toFixed(2)+' mi')
+ if(rows.length===list.childElementCount&&rows.every((r,i)=>r===previousRows[i])){
+  labels.forEach((text,i)=>{if(list.children[i].textContent!==text)list.children[i].textContent=text})
+  return
  }
+ previousRows=rows
+ const fragment=document.createDocumentFragment()
+ for(const [index,row] of rows.entries()){
+  const b=document.createElement('button')
+  b.textContent=labels[index]
+  b.onclick=()=>pick(row)
+  fragment.append(b)
+ }
+ list.replaceChildren(fragment)
 }
 let pinned=null, search=null
 const dining=L.layerGroup().addTo(map)
 function pickPlace(place){
+ resetSelection()
  pinned={place,from:position}
  update()
+ focusPoint(place.marker.getLatLng())
  dialog.showModal()
 }
 function renderRestaurants(rows,source){
@@ -250,7 +354,15 @@ function renderRestaurants(rows,source){
  const note=document.createElement('span')
  note.textContent=nearby.length+' within 2 miles · '+source
  panel.append(heading,note)
- for(const row of nearby){
+ foodRows=nearby
+ let rendered=0
+ const more=document.createElement('button')
+ more.className='more'
+ more.textContent='Show more restaurants'
+ function batch(){
+ more.remove()
+ for(const row of nearby.slice(rendered,rendered+10)){
+  rendered++
   const [title,lat,lng,cuisine,address,id]=row
   const item=document.createElement('details')
   item.innerHTML='<summary><b></b></summary><span></span><footer><a target="_blank" rel="noopener">Apple Maps ↗</a><a target="_blank" rel="noopener">Google Maps ↗</a></footer><a target="_blank" rel="noopener">OpenStreetMap ↗</a>'
@@ -267,9 +379,12 @@ function renderRestaurants(rows,source){
    item.scrollIntoView({block:'nearest'})
   })
  }
+ if(rendered<nearby.length)panel.append(more)
+ }
+ more.onclick=batch
+ batch()
  const [side,detail]=document.querySelectorAll('.eats')
- side.replaceChildren(panel)
- detail.replaceChildren(panel.cloneNode(true))
+ ;(dialog.open?detail:side).replaceChildren(panel)
 }
 async function showRestaurants(origin,name,force=false){
  if(!force&&search?.name===name&&search.origin.distanceTo(origin)<200)return
@@ -305,6 +420,9 @@ function suspendGuide(){
  session++
  navigator.geolocation.clearWatch(watch)
  watch=null
+ resetSelection()
+ firstFix=true
+ lastCenter=null
  position=null
  dot?.remove()
  accuracyRing?.remove()

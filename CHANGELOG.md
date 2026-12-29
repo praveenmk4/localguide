@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.3.0-beta.7 — 2026-12-28
+
+- Keep manual zoom and pan through GPS and data updates. Recenter restores tracking.
+- Search loaded places locally and submit a name to Wikipedia to find mapped places beyond two miles. Include loaded restaurants in search results.
+- Limit GPS jitter, reuse nearby rows, render restaurant details in batches of ten, and share one list between the map and dialog.
+
+
 ## 1.3.0-beta.5 — 2026-12-28
 
 - Request coordinates for all 50 fallback candidates so later results can appear on the map.

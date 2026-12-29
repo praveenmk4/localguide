@@ -38,11 +38,18 @@ aside{overflow:auto}
 #feedback a{display:block;text-align:center;margin-top:14px;font-size:14px}
 #attraction{width:100%;border:1px solid #98afa4;background:#fffef9;color:#183e36;padding:10px 12px;border-radius:10px;font:16px system-ui}
 #matches{margin:4px 0;font-size:13px}
+#placeForm{display:flex;gap:6px}
+#placeForm button,#recenter{background:#184a40;color:white;width:auto;border-radius:9px;padding:9px 12px}
+#recenter{position:absolute;top:10px;left:10px;z-index:490}
+#remoteResults{font-size:14px;max-height:155px;overflow:auto}
+#remoteResults button,.more{padding:10px 0;border-bottom:1px solid #ccc}
+#preview{max-height:35%;overflow:auto}
+@media(max-width:760px){#preview p{display:none}#preview h2{font-size:20px}#preview{padding:10px 14px}#preview small{font-size:10px}}
 </style>
-<main><aside><button id="gps" aria-pressed="false">Use live GPS</button><small>Local guide · Beta 1.3.0-beta.5</small><button id="feedbackOpen" aria-haspopup="dialog">Feedback</button><h1>Near me</h1><p>Pick a place or use GPS. Restaurant searches send the selected area to OpenStreetMap Overpass.</p>
+<main><aside><button id="gps" aria-pressed="false">Use live GPS</button><small>Local guide · Beta 1.3.0-beta.7</small><button id="feedbackOpen" aria-haspopup="dialog">Feedback</button><h1>Near me</h1><p>Pick a place or use GPS. Restaurant searches send the selected area to OpenStreetMap Overpass.</p>
 <div class="voice"></div><div id="status" role="status">GPS off · Automatic previews within 2 miles</div>
-<details><summary>Location privacy</summary><span>Cloudflare caches nearby results by approximate area. Wikipedia and OpenStreetMap services receive area searches, sometimes directly from your browser. Map tiles reveal the viewed area.</span></details><label for="attraction">Search attractions</label><input type="search" id="attraction" placeholder="Name or type, e.g. park or museum" autocomplete="off"><div id="matches" role="status"></div><nav></nav><div id="nearby"></div><div class="eats"></div></aside>
-<section><div id="map"></div><div hidden id="warning">Street map unavailable. Select a stop from the list.</div><button id="preview"></button></section></main>
+<details><summary>Location privacy</summary><span>Cloudflare caches nearby results by approximate area. Wikipedia and OpenStreetMap services receive area searches, sometimes directly from your browser. Submitting a place search sends the text to Wikipedia. Map tiles reveal the viewed area.</span></details><label for="attraction">Search places</label><form id="placeForm"><input type="search" id="attraction" placeholder="Place name or nearby type" autocomplete="off"><button>Search</button></form><div id="remoteResults"></div><div id="matches" role="status"></div><nav></nav><div id="nearby"></div><div class="eats"></div></aside>
+<section><button id="recenter">Recenter</button><div id="map"></div><div hidden id="warning">Street map unavailable. Select a stop from the list.</div><button id="preview"></button></section></main>
 <dialog><button id="close" aria-label="Close">×</button><div class="voice"></div><article></article><div class="eats"></div></dialog>
 <dialog id="feedback" aria-labelledby="feedbackTitle">
 <button id="feedbackClose">Close</button>
@@ -95,13 +102,13 @@ const stops=[
 ['Beachwood Place',1978,'Retail',41.498526,-81.493975,'26300 Cedar Road','A mall that opened in 1978 grew a whole new wing almost two decades later.','Beachwood Place opened on August 21, 1978. In September 1997, after more than two years of work, the mall reopened with a new wing anchored by Nordstrom. The project added 40 stores and a third floor to Dillard’s.','Find the Nordstrom wing on the mall directory. Imagine the shape of the original building without that corridor.','https://en.wikipedia.org/wiki/Beachwood_Place'],
 ['Canterbury Golf Club',1922,'Golf course',41.469214,-81.520564,'22000 South Woodland Road','This private course hosted two U.S. Opens just six years apart.','Herbert Strong designed the course in the early 1920s. The U.S. Open came here in 1940 and again in 1946. The club later hosted the U.S. Amateur in 1964 and 1979, bringing a new generation of competitors to Beachwood.','The grounds are private. Stay on public roads unless you have arranged access.','https://www.where2golf.com/usa-midwest-great-lakes/canterbury-oh/']
 ]
-const $=s=>document.querySelector(s),map=L.map('map',{zoomControl:false,attributionControl:true}).setView([41.48,-81.5],12),dialog=$('dialog')
+const $=s=>document.querySelector(s),map=L.map('map',{preferCanvas:true,zoomControl:false,attributionControl:true}).setView([41.48,-81.5],12),dialog=$('dialog')
 L.control.zoom({position:'topright'}).addTo(map)
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).on('tileerror',()=>$('#warning').hidden=false).on('tileload',()=>$('#warning').hidden=true).addTo(map)
 const markers=stops.map(([name,year,type,lat,lng],i)=>{
  const b=document.createElement('button')
  b.innerHTML='<i>'+(i+1)+'</i><div><b>'+name+'</b><span>'+type+' · '+year+'</span></div>'
- b.onclick=()=>{if(position)pickPlace(local[i]);else select(i)};$('nav').append(b)
+ b.onclick=()=>{if(position)pickPlace(local[i]);else {resetSelection();select(i,true);focusPoint(markers[i].getLatLng())}};$('nav').append(b)
  return L.marker([lat,lng],{title:name,icon:L.divIcon({className:'pin',html:String(i+1),iconSize:[34,34]})}).addTo(map).on('click',b.onclick)
 })
 function fit(){
