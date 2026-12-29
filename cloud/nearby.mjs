@@ -5,6 +5,10 @@ export function provider(kind,lat,lon){
   return 'https://en.wikipedia.org/w/api.php?'+params
  }
  const around='(around:3800,'+lat+','+lon+')'
+ // Indexed bounding boxes avoid multiple expensive radius scans.
+ const dx=Math.min(180,0.035/Math.max(0.0001,Math.cos(lat*Math.PI/180)))
+ const box=Math.abs(lat)>85||Math.abs(lon)+dx>180?around:
+  '('+[lat-0.035,lon-dx,lat+0.035,lon+dx].map(n=>n.toFixed(5)).join(',')+')'
  const groups={
   tourism:'attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park',
   leisure:'park|garden|nature_reserve|bowling_alley|water_park|amusement_arcade',
@@ -12,7 +16,7 @@ export function provider(kind,lat,lon){
   shop:'mall',historic:'castle|monument|memorial|ruins|archaeological_site'
  }
  const query=kind==='food'?'[out:json][timeout:25];nwr["amenity"="restaurant"]["name"]'+around+';out center;':'[out:json][timeout:20];('+Object.entries(groups).map(([key,values])=>
-  'nwr["name"]["'+key+'"~"^('+values+')$"]'+around+';').join('')+');out center;'
+  'nwr["name"]["'+key+'"~"^('+values+')$"]'+box+';').join('')+');out center;'
 
  return 'https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query})
 }
@@ -31,7 +35,10 @@ export default {
   let status=hit?'HIT':'MISS'
   if(!hit){
    try{
-    const upstream=await fetch(provider(kind,x/250,y/250),{
+    const endpoint=new URL(provider(kind,x/250,y/250))
+    const post=kind==='places'
+    const upstream=await fetch(post?'https://overpass.private.coffee/api/interpreter':endpoint.href,{
+     ...(post?{method:'POST',body:endpoint.searchParams}:{}),
      headers:{'User-Agent':'LocalGuide/1.3 (https://github.com/praveenmk4/localguide)','Accept':'application/json'},
      signal:AbortSignal.timeout(18000)
     })

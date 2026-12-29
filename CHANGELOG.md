@@ -4,6 +4,8 @@
 
 ## 1.3.0-beta.4 — 2026-12-28
 
+- Use a bounded POST query for shared attraction discovery to reduce upstream failures.
+
 - Share nearby results for 15 minutes per Cloudflare data center and rounded area. Keep browser caching, distance filtering and direct fallback on gateway errors.
 
 ## 1.3.0-beta.3 — 2026-12-28
