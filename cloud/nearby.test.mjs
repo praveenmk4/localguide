@@ -29,6 +29,7 @@ globalThis.fetch=async url=>{
   return new Response(null,{status:429,headers:{'Retry-After':'900'}})
  }
  backup++
+ assert.equal(new URL(url).searchParams.get("colimit"),"50")
  return Response.json({query:{pages:{1:{pageid:1,title:'Art Museum',coordinates:[{lat:40,lon:-82}]},2:{pageid:2,title:'Park High School',coordinates:[{lat:40,lon:-82}]}}}})
 }
 const first=await get('places/10000/-20500')

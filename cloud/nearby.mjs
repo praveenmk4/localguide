@@ -28,7 +28,7 @@ export default {
   if(request.method!=='GET'||!match||url.search)return error(400)
   const [,kind,x,y]=match
   if(Math.abs(x)>22500||Math.abs(y)>45000)return error(400)
-  const key=new Request(url.origin+'/area-v2/'+kind+'/'+Number(x)+'/'+Number(y))
+  const key=new Request(url.origin+'/area-v3/'+kind+'/'+Number(x)+'/'+Number(y))
   const cache=caches.default
   const hit=await cache.match(key).catch(()=>null)
   let response=hit
@@ -60,7 +60,7 @@ export default {
    }catch{
     if(!places)return error(502)
     try{
-     const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:x/250+'|'+y/250,ggsradius:3800,ggslimit:50,prop:'coordinates|description'})
+     const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:x/250+'|'+y/250,ggsradius:3800,ggslimit:50,colimit:50,prop:'coordinates|description'})
      const alt=await fetch('https://en.wikipedia.org/w/api.php?'+params,{headers,signal:AbortSignal.timeout(8000)})
      if(!alt.ok)return error(503,alt.headers.get('Retry-After')||'60')
      const data=await alt.json()
@@ -70,7 +70,7 @@ export default {
       const pt=page.coordinates?.[0], text=page.title+' '+(page.description||'')
       if(!Number.isFinite(pt?.lat)||!Number.isFinite(pt.lon)||!Number.isInteger(page.pageid)||!page.title)continue
       if(/\b(schools?|academy|college|university|station|district|suburb|municipality)\b/i.test(text))continue
-      if(!/\b(museum|park|gallery|garden|temple|memorial|landmark|monument|arena|stadium|theater|theatre|zoo|aquarium|mall|shopping|historic|castle|cathedral|synagogue|waterfall|trail|beach|attraction)\b/i.test(text))continue
+      if(!/\b(museum|park|gallery|garden|temple|memorial|landmark|monument|arena|stadium|theater|theatre|zoo|aquarium|mall|lifestyle center|shopping|historic|castle|cathedral|synagogue|waterfall|trail|beach|attraction)\b/i.test(text))continue
       landmarks.push({name:page.title,lat:pt.lat,lon:pt.lon,id:page.pageid,description:page.description})
      }
      raw=JSON.stringify({elements:[],landmarks})
