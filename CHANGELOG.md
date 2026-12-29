@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.3.0-beta.5 — 2026-12-28
+
+- Serve cached Wikipedia landmarks during attraction provider throttling or failures. Label limited coverage and separate restaurant and attraction cooldowns.
+
 ## 1.3.0-beta.4 — 2026-12-28
 
 - Use a bounded POST query for shared attraction discovery to reduce upstream failures.

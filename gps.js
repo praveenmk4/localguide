@@ -22,7 +22,7 @@ attraction.oninput=filterAttractions
 // Requests cover 3550 m. Reuse within 200 m leaves room for coordinate rounding.
 const cache=[], cooldown=new Map()
 async function nearbyData(kind,origin,url,signal){
- const now=Date.now(), provider=kind==='wiki'?'wiki':'osm'
+ const now=Date.now(), provider=kind
  const hit=cache.find(e=>e.kind===kind&&now-e.time<1800000&&origin.distanceTo(e.origin)<=200)
  if(hit&&now-hit.time<900000)return {data:hit.data,cached:true}
  try{
@@ -35,6 +35,7 @@ async function nearbyData(kind,origin,url,signal){
    try{r=await fetch('/api/nearby/'+kind+'/'+cell,{signal,credentials:'omit'})}
    catch(err){if(signal.aborted)throw err}
   }
+  if(kind==='places'&&location.protocol==='https:'&&(!r||!r.ok&&![429,503].includes(r.status)))throw Error('Attractions unavailable')
   if(!r||[404,502,504].includes(r.status))r=await fetch(url,{signal})
   if(r.status===429||r.status===503){
    const retry=r.headers?.get('Retry-After')
@@ -374,6 +375,13 @@ async function discoverOutings(origin){
   if(ctl!==outReq)return
 
   const found=[]
+  for(const item of data.landmarks||[]){
+   if(school(item.name))continue
+   const marker=L.circleMarker([item.lat,item.lon],{radius:7,color:'white',fillColor:'#137469',fillOpacity:1})
+   const place={name:item.name,marker,story:item.description||'Nearby landmark. Open Wikipedia for more information.',url:'https://en.wikipedia.org/?curid='+item.id}
+   marker.on('click',()=>pickPlace(place))
+   found.push(place)
+  }
   for(const el of data.elements){
    const t=el.tags,pt=el.center||el
    if(!t?.name||school(t.name)||['private','no'].includes(t.access)||!Number.isFinite(pt.lat)||!Number.isFinite(pt.lon))continue
@@ -391,6 +399,7 @@ async function discoverOutings(origin){
   clearOutings()
   outings=found
   if(cached)outStatus=stale?" · Saved attractions · refresh unavailable":" · Cached attractions"
+  if(data.landmarks)outStatus+=' · Wikipedia landmarks only'
  }catch{
   if(ctl!==outReq)return
   outStatus=' · Attraction search unavailable'
