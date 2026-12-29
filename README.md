@@ -35,3 +35,7 @@ The cloud directory is work in progress. It requires a production Pages hostname
 Cloudflare Workers Builds tracks main. Wrangler runs bash cloud/prepare.sh and publishes only the static files in dist. Compare /revision.txt to the main commit after deployment. No authentication service or APK is part of this deployment. The earlier auth prototype is inactive.
 
 See [release readiness and field tests](LAUNCH.md).
+
+## Shared discovery cache
+
+The Worker only handles /api/nearby/* requests. Each provider query uses a rounded 0.004-degree cell. Successful results are shared for up to 900 seconds in one Cloudflare data center. Cache hits still count toward Worker requests. X-Guide-Cache reports HIT, MISS or BYPASS. A cold cache can result in concurrent upstream requests. The browser keeps its own shorter-distance cache and filters results to two miles. No user IDs or cookies enter cache keys. The public endpoint can consume the free quota, so monitor usage before expanding the beta.

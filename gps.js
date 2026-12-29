@@ -27,7 +27,15 @@ async function nearbyData(kind,origin,url,signal){
  if(hit&&now-hit.time<900000)return {data:hit.data,cached:true}
  try{
   if(now<cooldown.get(provider))throw Error('Cooling down')
-  const r=await fetch(url,{signal})
+  let r
+  if(location.protocol==='https:'){
+   // 0.004 degree grid, at most 315 m to center. 3800 m covers this
+   // displacement plus 200 m of local movement and a two-mile search.
+   const cell=[origin.lat,origin.lng].map(n=>Math.round(n*250)).join('/')
+   try{r=await fetch('/api/nearby/'+kind+'/'+cell,{signal,credentials:'omit'})}
+   catch(err){if(signal.aborted)throw err}
+  }
+  if(!r||[404,502,504].includes(r.status))r=await fetch(url,{signal})
   if(r.status===429||r.status===503){
    const retry=r.headers?.get('Retry-After')
    const delay=Number(retry)*1000||Date.parse(retry)-Date.now()||60000
@@ -39,7 +47,7 @@ async function nearbyData(kind,origin,url,signal){
   if(signal.aborted)throw Error('Cancelled')
   cache.unshift({kind,origin:L.latLng(+origin.lat.toFixed(3),+origin.lng.toFixed(3)),time:Date.now(),data})
   if(cache.length>24)cache.pop()
-  return {data}
+  return {data,cached:r.headers?.get("X-Guide-Cache")==="HIT"}
  }catch(error){
   if(hit)return {data:hit.data,cached:true,stale:true}
   throw error

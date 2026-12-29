@@ -1,0 +1,49 @@
+// Only fixed queries for a rounded area are accepted. Never forward client headers.
+export function provider(kind,lat,lon){
+ if(kind==='wiki'){
+  const params=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggscoord:lat+'|'+lon,ggsradius:3800,ggslimit:15,prop:'coordinates|extracts',exintro:1,explaintext:1,exlimit:15})
+  return 'https://en.wikipedia.org/w/api.php?'+params
+ }
+ const around='(around:3800,'+lat+','+lon+')'
+ const groups={
+  tourism:'attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park',
+  leisure:'park|garden|nature_reserve|bowling_alley|water_park|amusement_arcade',
+  amenity:'cinema|theatre|arts_centre|cafe|ice_cream|marketplace|music_venue',
+  shop:'mall',historic:'castle|monument|memorial|ruins|archaeological_site'
+ }
+ const query=kind==='food'?'[out:json][timeout:25];nwr["amenity"="restaurant"]["name"]'+around+';out center;':'[out:json][timeout:20];('+Object.entries(groups).map(([key,values])=>
+  'nwr["name"]["'+key+'"~"^('+values+')$"]'+around+';').join('')+');out center;'
+
+ return 'https://overpass.kumi.systems/api/interpreter?'+new URLSearchParams({data:query})
+}
+const error=(status,retry)=>new Response(null,{status,headers:{'Cache-Control':'no-store',...(retry?{'Retry-After':retry}:{})}})
+export default {
+ async fetch(request){
+  const url=new URL(request.url)
+  const match=/^\/api\/nearby\/(food|places|wiki)\/(-?\d{1,5})\/(-?\d{1,5})$/.exec(url.pathname)
+  if(request.method!=='GET'||!match||url.search)return error(400)
+  const [,kind,x,y]=match
+  if(Math.abs(x)>22500||Math.abs(y)>45000)return error(400)
+  const key=new Request(url.origin+'/area-v1/'+kind+'/'+Number(x)+'/'+Number(y))
+  const cache=caches.default
+  const hit=await cache.match(key).catch(()=>null)
+  let response=hit
+  let status=hit?'HIT':'MISS'
+  if(!hit){
+   try{
+    const upstream=await fetch(provider(kind,x/250,y/250),{
+     headers:{'User-Agent':'LocalGuide/1.3 (https://github.com/praveenmk4/localguide)','Accept':'application/json'},
+     signal:AbortSignal.timeout(18000)
+    })
+    if([429,503].includes(upstream.status))return error(upstream.status,upstream.headers.get('Retry-After')||'60')
+    if(!upstream.ok)return error(502)
+    const raw=await upstream.text()
+    const data=JSON.parse(raw)
+    if(data.error||data.remark||(kind==='wiki'?!data.query&&!('batchcomplete' in data):!Array.isArray(data.elements)))return error(502)
+    response=new Response(raw,{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=900'}})
+    try{await cache.put(key,response.clone())}catch{status='BYPASS'}
+   }catch{return error(502)}
+  }
+  return new Response(response.body,{headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Guide-Cache':status}})
+ }
+}
